@@ -1,4 +1,5 @@
-import { MapContainer, TileLayer, CircleMarker, Popup, Marker } from 'react-leaflet';
+import React from 'react';
+import { MapContainer, TileLayer, CircleMarker, Circle, Popup, Marker } from 'react-leaflet';
 import L from 'leaflet';
 import type { Alert, RawFire } from '../services/api';
 import 'leaflet/dist/leaflet.css';
@@ -11,7 +12,8 @@ interface Props {
   showRaw: boolean;
 }
 
-const getDirectionAngle = (dir: string) => {
+const getDirectionAngle = (dir: string | number) => {
+  if (typeof dir === 'number') return dir;
   const dirs: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
   return dirs[dir] || 0;
 };
@@ -32,17 +34,17 @@ const districtCoords: Record<string, [number, number]> = {
   "Gurdaspur": [32.0419, 75.4053]
 };
 
-const createWindArrowIcon = (direction: string, _speed: number) => {
+const createWindArrowIcon = (direction: string | number, _speed: number) => {
   const angle = getDirectionAngle(direction);
   const html = renderToStaticMarkup(
-    <div className="wind-arrow" style={{ transform: `rotate(${angle}deg)`, width: '24px', height: '24px' }}>
-      <ArrowUp size={16} />
+    <div className="wind-arrow flex items-center justify-center" style={{ transform: `rotate(${angle}deg)`, width: '24px', height: '24px' }}>
+      <ArrowUp size={16} color="white" />
     </div>
   );
   
   return L.divIcon({
     html,
-    className: '',
+    className: 'bg-blue-600 rounded-full flex items-center justify-center border-2 border-slate-900',
     iconSize: [24, 24],
     iconAnchor: [12, 12]
   });
@@ -63,7 +65,7 @@ export default function AgentMap({ alerts, rawFires, showRaw }: Props) {
         {/* Raw Fire Points Layer */}
         {showRaw && rawFires.map((fire, i) => (
           <CircleMarker
-            key={i}
+            key={`raw-${i}`}
             center={[fire.lat, fire.lon]}
             radius={2}
             pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.6, weight: 0 }}
@@ -73,18 +75,19 @@ export default function AgentMap({ alerts, rawFires, showRaw }: Props) {
         {/* Aggregated Alerts Layer */}
         {alerts.map((alert, i) => {
           const coords = districtCoords[alert.district] || center; // Fallback if district not mapped
-          const radius = Math.min(Math.max(alert.detection_count, 10), 40); // Scale by count
+          // Use a large radius in meters so it appears as a zone and is not hidden by the arrow icon
+          const radiusMeters = 15000 + (alert.detection_count * 500); 
           const color = alert.blowing_towards_delhi ? '#ef4444' : '#f97316'; // Red if towards delhi, orange otherwise
 
           return (
-            <div key={i}>
-              <CircleMarker
+            <React.Fragment key={`alert-${i}`}>
+              <Circle
                 center={coords}
-                radius={radius}
+                radius={radiusMeters}
                 pathOptions={{ color, fillColor: color, fillOpacity: 0.3, weight: 2 }}
               >
                 <Popup className="bg-slate-800 text-white rounded-lg">
-                  <div className="font-sans">
+                  <div className="font-sans text-slate-800">
                     <h3 className="font-bold text-lg border-b border-slate-600 pb-1 mb-2">{alert.district}, {alert.state}</h3>
                     <p>🔥 <b>Detections:</b> {alert.detection_count}</p>
                     <p>🌡️ <b>Avg FRP:</b> {alert.avg_frp.toFixed(1)} MW</p>
@@ -95,13 +98,13 @@ export default function AgentMap({ alerts, rawFires, showRaw }: Props) {
                     )}
                   </div>
                 </Popup>
-              </CircleMarker>
+              </Circle>
               
               <Marker 
                 position={coords} 
                 icon={createWindArrowIcon(alert.wind_direction, alert.wind_speed_kmh)} 
               />
-            </div>
+            </React.Fragment>
           );
         })}
       </MapContainer>
